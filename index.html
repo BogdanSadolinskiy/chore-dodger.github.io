@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Аби не прибирати</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+    body {
+      position: fixed; inset: 0; width: 100%;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #8ecae6; color: #2b2b2b;
+      user-select: none; -webkit-user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent;
+    }
+    #scene { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    #hud {
+      position: absolute; top: 0; left: 0; right: 0;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 16px 20px; pointer-events: none;
+    }
+    .hud__score { display: flex; align-items: center; gap: 8px; font-size: 28px; font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+    .hud__coin { color: #ffd34d; }
+    .hud__best { font-size: 14px; font-weight: 600; opacity: .9; margin-left: 6px; }
+    .hud__strikes { display: flex; gap: 6px; font-size: 26px; }
+    .hud__strikes .lost { filter: grayscale(1); opacity: .5; }
+
+    .mess-tag { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 700; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); pointer-events: none; }
+    .mess-tag b { color: #ffd34d; }
+    .sound-btn { position: absolute; top: 56px; right: 20px; font-size: 18px; line-height: 1; background: rgba(0,0,0,.28); color: #fff; border: none; border-radius: 10px; padding: 6px 9px; cursor: pointer; }
+    .sound-btn:active { transform: scale(.92); }
+
+    .warning {
+      position: absolute; top: 13%; left: 50%; transform: translateX(-50%);
+      width: min(440px, 88vw); text-align: center;
+      background: rgba(255,244,214,.97); border: 3px solid #e0a020;
+      border-radius: 14px; padding: 14px 18px; box-shadow: 0 8px 24px rgba(0,0,0,.2);
+    }
+    .warning__text { font-size: 20px; font-weight: 700; color: #7a4e08; }
+    .warning__bar { margin-top: 10px; height: 10px; background: #fff; border-radius: 99px; overflow: hidden; }
+    .warning__fill { height: 100%; width: 100%; background: #e24b4a; transform-origin: left center; }
+
+    .status { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: 42px; font-weight: 800; text-shadow: 0 3px 0 rgba(0,0,0,.25); pointer-events: none; white-space: nowrap; }
+    .status.safe { color: #b6f5b0; }
+    .status.caught { color: #ff7a7a; }
+
+    .hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #fff; background: rgba(0,0,0,.3); padding: 7px 14px; border-radius: 99px; white-space: nowrap; pointer-events: none; max-width: 96vw; }
+    .hint b { color: #ffd34d; }
+    .clean-fab { position: absolute; right: 18px; bottom: 64px; width: 64px; height: 64px; border-radius: 50%; border: 3px solid rgba(255,255,255,.95); font-size: 28px; background: #4caf50; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.45); cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 5; }
+    .clean-fab:active { transform: scale(.92); background: #43a047; }
+    @media (max-width: 560px) {
+      #hud { padding: 10px 12px; }
+      .hud__score { font-size: 21px; }
+      .hud__best { display: none; }
+      .hud__strikes { font-size: 21px; }
+      .mess-tag { font-size: 14px; top: 14px; }
+      .sound-btn { top: 46px; right: 12px; }
+      .hint { font-size: 11px; white-space: normal; text-align: center; bottom: 10px; padding: 6px 12px; }
+      .warning { top: 17%; padding: 11px 14px; }
+      .warning__text { font-size: 17px; }
+      .status { font-size: 32px; }
+      .over__card { padding: 24px 22px; }
+      .over__title { font-size: 21px; }
+    }
+
+    .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+    .over__card { background: #fff; border-radius: 20px; padding: 32px 40px; text-align: center; box-shadow: 0 16px 48px rgba(0,0,0,.35); max-width: 90vw; }
+    .over__title { font-size: 26px; margin-bottom: 10px; }
+    .over__line { color: #666; margin-bottom: 16px; }
+    .over__score { font-size: 20px; }
+    .over__score b { color: #e0a020; font-size: 28px; }
+    .over__best { color: #888; margin-top: 4px; margin-bottom: 22px; }
+    .over__btn { font-size: 18px; font-weight: 700; color: #fff; background: #4caf50; border: none; border-radius: 12px; padding: 12px 28px; cursor: pointer; transition: transform .08s, background .2s; }
+    .over__btn:hover { background: #43a047; }
+    .over__btn:active { transform: scale(.96); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <header id="hud">
+    <div class="hud__score"><span class="hud__coin">★</span><span id="score">0</span><span class="hud__best">рекорд <span id="best">0</span></span></div>
+    <div class="hud__strikes" id="strikes" aria-label="страйки"></div>
+  </header>
+
+  <div id="mess" class="mess-tag"></div>
+  <button id="sound" class="sound-btn" aria-label="звук (M)">🔊</button>
+  <div id="status" class="status hidden"></div>
+
+  <div id="warning" class="warning hidden">
+    <div class="warning__text">👣 Мама йде! Хапай швабру!</div>
+    <div class="warning__bar"><div id="warning-fill" class="warning__fill"></div></div>
+  </div>
+
+  <footer class="hint">Тапай об'єкти (набридають — перемикайся!) &nbsp;·&nbsp; <b>🧹</b> / пробіл — прибирати</footer>
+  <button id="cleanbtn" class="clean-fab" aria-label="прибирати">🧹</button>
+
+  <div id="over" class="over hidden">
+    <div class="over__card">
+      <h1 class="over__title">Ой, по дупі! 🤚🍑</h1>
+      <p class="over__line">Спіймали тричі — мама всипала і всадила прибирати.</p>
+      <p class="over__score">Накайфував: <b id="final-score">0</b></p>
+      <p class="over__best">Рекорд: <b id="final-best">0</b></p>
+      <button id="restart" class="over__btn">Ще раз 🧹</button>
+    </div>
+  </div>
+
+  <div id="won" class="over hidden">
+    <div class="over__card">
+      <h1 class="over__title">Кімната сяє! ✨</h1>
+      <p class="over__line">Мама в шоці — ти прибрав усе! 😲</p>
+      <p class="over__score">Накайфував: <b id="won-score">0</b></p>
+      <p class="over__best">Рекорд: <b id="won-best">0</b></p>
+      <button id="restart2" class="over__btn">Ще раз 🎮</button>
+    </div>
+  </div>
+
+  <script>
+    /*
+     * Аби не прибирати — single-file voxel arcade, zero dependencies (Canvas 2D iso).
+     * Goof off for fun points (but each toy gets boring — switch around), keep the room
+     * from drowning in mess, and grab the broom whenever mum storms in. Clear all the
+     * mess to win; get caught three times and mum scolds, then spanks. Stations are
+     * scattered around the room, which sits in a little garden world.
+     */
+    (function () {
+      "use strict";
+
+      const PHASE = { PLAYING: "playing", WARNING: "warning", RESULT: "result", PUNISH: "punish", OVER: "over", WON: "won" };
+
+      const CONFIG = {
+        maxStrikes: 3,
+        warning: { base: 2200, min: 1000, step: 110, varies: 0.3 },
+        interval: { base: 10000, min: 5000, step: 280 },
+        resultPause: 1150,
+        punishDur: 1800,
+        levelEvery: 2,
+        bestKey: "chore-dodger-best",
+        mess: { start: 8, max: 16, spawnEvery: 1600, sweepTime: 600, removeAnim: 320, winBonus: 150 },
+        boredom: { rampTime: 6, minMult: 0.25, recover: 2.5 },
+      };
+
+      // pos = where the boy stands [x, z]. fun = base points/sec.
+      const ACTIVITIES = {
+        comp:  { fun: 16, pos: [-4.2, -3.0] },
+        tv:    { fun: 12, pos: [2.9, -1.0] },
+        music: { fun: 11, pos: [-3.8, -0.3] },
+        draw:  { fun: 9,  pos: [3.0, -3.0] },
+        clean: { fun: 0,  pos: [0.0, 0.4] },
+        idle:  { fun: 0,  pos: [0.0, 1.6] },
+      };
+      const GLOWABLE = { comp: 1, tv: 1, music: 1, draw: 1 };
+      const EMOJI = { comp: "🎮", tv: "📺", music: "🎵", draw: "🎨", clean: "🧹", idle: "💤" };
+      const MESS_COLORS = ["#e24b4a", "#4caf50", "#3f7fe0", "#ffd34d", "#f0f0f0", "#b06ad8", "#ff8a3d"];
+
+      const PHRASES = {
+        goof: ["Ще п'ять хвилинок!", "Я потім приберу...", "Топовий ран!", "Мама не дізнається 😎", "Це ж не терміново", "Зараз тільки рівень дійду", "Прибирання? Не чув", "Воно само впорядкується", "Я заслужив відпочинок", "Один раунд і все", "Кайф понад усе", "Швабра зачекає"],
+        scold: ["Це що таке?!", "Я ж казала прибрати!", "Ану марш прибирати!", "Знову ти за своє?", "Я все бачила!", "Ти знущаєшся?", "Де порядок?!", "Виключай негайно!", "Ну я тобі покажу...", "Тобі що, повторити?"],
+        clean: ["Ну добре, добре...", "Несправедливо 😤", "Це тимчасово", "Я швиденько", "Гаразд, прибираю", "Тільки не сварись"],
+        safe: ["Фух, пронесло!", "Ледь встиг 😅", "Я ж прибираю, бач?", "Майстер маскування", "Пощастило 😮‍💨"],
+        win: ["Чисто як ніколи! ✨", "Хто молодець? Я!", "Мама в шоці 😲", "Ідеально!"],
+        lose: ["Доігрався! 🤚", "Тепер точно приберешся", "Я ж попереджала", "Сідай і прибирай!"],
+        idle: ["Нудно...", "Чим би зайнятись? 🤔", "Тиша...", "Мама ще на городі?"],
+      };
+      const WEATHERS = ["sunny", "cloudy", "rain", "snow"];
+
+      // Tiny Web Audio SFX — synthesized, no files. Unlocked on first user gesture.
+      const SFX = {
+        ctx: null, muted: false,
+        ensure() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } } if (this.ctx.state === "suspended") this.ctx.resume(); },
+        tone(freq, dur, type, gain, slideTo) {
+          if (this.muted || !this.ctx) return;
+          const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+          if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+          g.gain.setValueAtTime(gain || 0.07, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + dur);
+        },
+        noise(dur, gain) {
+          if (this.muted || !this.ctx) return;
+          const n = Math.floor(this.ctx.sampleRate * dur), buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = buf.getChannelData(0);
+          for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+          const src = this.ctx.createBufferSource(); src.buffer = buf; const g = this.ctx.createGain(); g.gain.value = gain || 0.05;
+          src.connect(g); g.connect(this.ctx.destination); src.start();
+        },
+        play(kind) {
+          this.ensure(); if (this.muted || !this.ctx) return;
+          switch (kind) {
+            case "click": this.tone(520, 0.08, "square", 0.05, 720); break;
+            case "pop": this.tone(680, 0.12, "sine", 0.06, 200); break;
+            case "warn": this.tone(880, 0.1, "square", 0.06); setTimeout(() => this.tone(880, 0.1, "square", 0.06), 150); break;
+            case "safe": this.tone(660, 0.12, "sine", 0.06, 990); break;
+            case "caught": this.tone(200, 0.3, "sawtooth", 0.08, 110); break;
+            case "spank": this.noise(0.1, 0.12); this.tone(90, 0.18, "square", 0.1, 50); break;
+            case "win": [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, 0.18, "triangle", 0.07), i * 110)); break;
+            case "lose": [420, 330, 250, 170].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, "sawtooth", 0.07), i * 140)); break;
+          }
+        },
+      };
+
+      const rand = (a, b) => a + Math.random() * (b - a);
+      const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+      const smoothstep = (t) => t * t * (3 - 2 * t);
+      const box = (x, y, z, sx, sy, sz, color) => ({ x, y, z, sx, sy, sz, color });
+
+      function shade(color, f) {
+        if (color.charCodeAt(0) !== 35) return color;
+        const n = parseInt(color.slice(1), 16);
+        const r = Math.min(255, ((n >> 16) & 255) * f) | 0;
+        const g = Math.min(255, ((n >> 8) & 255) * f) | 0;
+        const b = Math.min(255, (n & 255) * f) | 0;
+        return "rgb(" + r + "," + g + "," + b + ")";
+      }
+      function nearestAlive(mess, x, z) {
+        let best = null, bd = Infinity;
+        for (const m of mess) { if (m.dead) continue; const d = (m.x - x) ** 2 + (m.z - z) ** 2; if (d < bd) { bd = d; best = m; } }
+        return best;
+      }
+
+      /* ---- room geometry ---- */
+      const FLOOR = box(0, -0.3, 0, 12, 0.6, 12, "#e7c9a0");
+      const WALL_BACK = box(0, 3.5, -6, 12, 7, 0.5, "#bfe0d8");
+      const WALL_LEFT = box(-6, 3.5, 0, 0.5, 7, 12, "#d6ece6");
+      const WINDOW_FRAME = box(-2.2, 4.4, -5.85, 3, 2.4, 0.25, "#7a5230");
+      const WINDOW_GLASS = box(-2.2, 4.4, -5.74, 2.5, 1.9, 0.12, "#bfe9ff");
+      const DOOR = box(-5.85, 2.2, 3.0, 0.32, 4.4, 2.2, "#9c6b3e");
+      const KNOB = box(-5.62, 2.2, 2.1, 0.18, 0.18, 0.18, "#ffd34d");
+
+      // Scattered stations: back-left, right side, left wall, back-right.
+      const STATIONS = [
+        { key: "comp", prop: [-4.2, -4.8], boxes: [
+            [0, 1.0, 0, 1.8, 0.25, 1.0, "#8a5a2b"], [-0.7, 0.5, 0.3, 0.2, 1.0, 0.2, "#5e3f26"], [0.7, 0.5, 0.3, 0.2, 1.0, 0.2, "#5e3f26"],
+            [0, 1.78, -0.05, 1.25, 0.95, 0.18, "#222428"],
+          ], glow: [0, 1.78, 0.06, 1.1, 0.8, 0.1, "#2a2e35"] },
+        { key: "tv", prop: [4.4, -1.0], boxes: [
+            [0, 0.5, 0, 0.6, 0.25, 1.6, "#6e4e2c"], [0, 0.25, -0.5, 0.2, 0.5, 0.2, "#5e3f26"], [0, 0.25, 0.5, 0.2, 0.5, 0.2, "#5e3f26"],
+            [0.05, 1.35, 0, 0.2, 1.05, 1.7, "#222428"],
+          ], glow: [-0.06, 1.35, 0, 0.1, 0.82, 1.45, "#2a2e35"] },
+        { key: "music", prop: [-5.2, -0.3], boxes: [
+            [0, 0.7, 0, 0.7, 1.4, 0.9, "#3a3a3a"], [0.36, 0.42, 0, 0.08, 0.32, 0.32, "#9aa0a6"],
+          ], glow: [0.36, 0.98, 0, 0.08, 0.5, 0.5, "#9aa0a6"] },
+        { key: "draw", prop: [3.0, -4.9], boxes: [
+            [-0.45, 1.0, 0.2, 0.12, 2.0, 0.12, "#8a6a40"], [0.45, 1.0, 0.2, 0.12, 2.0, 0.12, "#8a6a40"], [0, 0.8, -0.3, 0.12, 1.6, 0.12, "#8a6a40"],
+          ], glow: [0, 1.55, 0.18, 1.2, 1.2, 0.1, "#fbf6ec"] },
+      ];
+
+      const BOY_TEMPLATE = [
+        [-0.16, 0.35, 0, 0.26, 0.7, 0.36, "pants"], [0.16, 0.35, 0, 0.26, 0.7, 0.36, "pants"],
+        [0, 1.15, 0, 0.7, 0.9, 0.5, "shirt"], [-0.45, 1.12, 0, 0.18, 0.82, 0.4, "shirt"], [0.45, 1.12, 0, 0.18, 0.82, 0.4, "shirt"],
+        [0, 1.98, 0, 0.8, 0.8, 0.8, "skin"], [0, 2.4, 0, 0.86, 0.32, 0.86, "hair"],
+        [-0.16, 2.02, 0.4, 0.1, 0.13, 0.06, "eye"], [0.16, 2.02, 0.4, 0.1, 0.13, 0.06, "eye"],
+      ];
+      const BOY_PAL = { pants: "#3a5ba0", shirt: "#e0533b", skin: "#f2c9a0", hair: "#5a3a22", eye: "#222222" };
+      const MOM_TEMPLATE = [
+        [0, 0.6, 0, 0.98, 1.2, 0.62, "skirt"], [0, 1.55, 0, 0.8, 0.72, 0.5, "shirt"], [-0.46, 1.5, 0, 0.18, 0.8, 0.42, "shirt"], [0.46, 1.5, 0, 0.18, 0.8, 0.42, "shirt"],
+        [0, 2.28, 0, 0.82, 0.82, 0.82, "skin"], [0, 2.74, 0, 0.96, 0.42, 0.96, "hair"],
+        [-0.16, 2.32, 0.41, 0.1, 0.13, 0.06, "eye"], [0.16, 2.32, 0.41, 0.1, 0.13, 0.06, "eye"],
+      ];
+      const MOM_PAL = { skirt: "#6b4a8a", shirt: "#c8669a", skin: "#f2c9a0", hair: "#7a4a2a", eye: "#222222" };
+
+      function characterBoxes(x, y, z, tmpl, pal) {
+        const out = [];
+        for (const t of tmpl) out.push(box(x + t[0], y + t[1], z + t[2], t[3], t[4], t[5], pal[t[6]]));
+        return out;
+      }
+      // A broom: wooden handle + binding + a fan of straw bristles (taller in the middle).
+      function broomBoxes(x, z) {
+        const out = [
+          box(x, 1.15, z, 0.1, 1.8, 0.1, "#9c7b3e"),
+          box(x, 0.5, z, 0.26, 0.16, 0.26, "#6f5326"),
+        ];
+        const h = [0.34, 0.48, 0.58, 0.48, 0.34];
+        for (let i = 0; i < h.length; i++) out.push(box(x + (i - 2) * 0.12, h[i] / 2 + 0.02, z, 0.1, h[i], 0.24, i % 2 ? "#cfa84e" : "#e6c873"));
+        return out;
+      }
+
+      /* ---- outdoor scenery ---- */
+      const GRASS = box(0, -0.9, 0, 64, 0.6, 64, "#7cb342");
+      function treeBoxes(x, z, h, leaf) {
+        return [
+          box(x, h * 0.5, z, 0.45, h, 0.45, "#7a5230"),
+          box(x, h + 0.55, z, 1.7, 1.5, 1.7, leaf),
+          box(x, h + 1.6, z, 1.1, 1.0, 1.1, leaf),
+        ];
+      }
+      // Behind the walls (peek above), drawn before the room.
+      const BG_TREES = [...treeBoxes(-2, -10, 3.2, "#5b9c2e"), ...treeBoxes(7, -9, 2.6, "#6cb13a"), ...treeBoxes(-9.5, -2, 3.0, "#5b9c2e")];
+      // In the open front/right, drawn after the room.
+      const FG_TREES = [...treeBoxes(10, 8, 2.8, "#6cb13a"), ...treeBoxes(-3, 10, 2.4, "#5b9c2e")];
+      // Mum's garden patch (front-right, on the grass).
+      const GARDEN = [
+        box(9, -0.45, 5, 4, 0.3, 3, "#6b4a2a"),
+        box(8.2, 0.2, 4.3, 0.5, 0.7, 0.5, "#4caf50"), box(9.4, 0.2, 4.6, 0.5, 0.7, 0.5, "#4caf50"),
+        box(8.6, 0.25, 5.6, 0.5, 0.8, 0.5, "#5b9c2e"), box(9.7, 0.2, 5.5, 0.5, 0.7, 0.5, "#4caf50"),
+        box(8.2, 0.45, 4.3, 0.3, 0.3, 0.3, "#e24b4a"), box(9.4, 0.45, 4.6, 0.3, 0.3, 0.3, "#ff8a3d"),
+      ];
+
+      /* ---------------- GameState ---------------- */
+      class GameState {
+        constructor() { this.best = Number(localStorage.getItem(CONFIG.bestKey) || 0); this.reset(); }
+        reset() {
+          this.score = 0; this.strikes = 0; this.dodges = 0; this.level = 0;
+          this.phase = PHASE.PLAYING; this.activity = "idle"; this.boredom = 0; this.mess = [];
+          for (let i = 0; i < CONFIG.mess.start; i++) this.spawnMess();
+        }
+        spawnMess() {
+          if (this.aliveMess >= CONFIG.mess.max) return;
+          const avoid = [[0, 1.6], [0, 0.4], [2.4, 2.6]]; // boy idle, clean spot, broom rest
+          let x = 0, z = 0;
+          for (let tries = 0; tries < 14; tries++) {
+            x = rand(-3.6, 3.6); z = rand(-2.4, 4.4);
+            let ok = true;
+            for (const a of avoid) if ((x - a[0]) ** 2 + (z - a[1]) ** 2 < 0.64) { ok = false; break; }
+            if (ok) for (const m of this.mess) if (!m.dead && (x - m.x) ** 2 + (z - m.z) ** 2 < 0.49) { ok = false; break; }
+            if (ok) break;
+          }
+          this.mess.push({ x, z, size: rand(0.28, 0.46), color: pick(MESS_COLORS), dead: false, t: 0 });
+        }
+        get aliveMess() { let n = 0; for (const m of this.mess) if (!m.dead) n++; return n; }
+        get isFun() { return ACTIVITIES[this.activity].fun > 0; }
+        get isCleaning() { return this.activity === "clean"; }
+        get acceptsInput() { return this.phase === PHASE.PLAYING || this.phase === PHASE.WARNING; }
+        get funMult() { return Math.max(CONFIG.boredom.minMult, 1 - this.boredom); }
+        setActivity(key) { if (key !== this.activity) this.boredom = 0; this.activity = key; }
+        addFun(dt) { this.score += ACTIVITIES[this.activity].fun * dt * this.funMult; }
+        tickBoredom(dt) {
+          if (this.isFun) this.boredom = Math.min(1, this.boredom + dt / CONFIG.boredom.rampTime);
+          else this.boredom = Math.max(0, this.boredom - dt / CONFIG.boredom.recover);
+        }
+        registerDodge() { this.dodges += 1; this.level = Math.floor(this.dodges / CONFIG.levelEvery); }
+        registerStrike() { this.strikes += 1; return this.strikes >= CONFIG.maxStrikes; }
+        saveBest() { const f = Math.floor(this.score); if (f > this.best) { this.best = f; localStorage.setItem(CONFIG.bestKey, String(f)); } }
+      }
+
+      /* ---------------- Stage: iso renderer + visuals ---------------- */
+      class Stage {
+        constructor(canvas) {
+          this.canvas = canvas; this.ctx = canvas.getContext("2d");
+          this.boy = { x: 0, y: 0, z: 1.6 }; this.boyTarget = { x: 0, z: 1.6 }; this.glowKey = null;
+          this.momHidden = { x: -7.6, z: 3.0 }; this.momCheck = { x: -1.2, z: 1.2 };
+          this.mom = { x: -7.6, z: 3.0 }; this.momT = 0; this.punish = false;
+          this.broom = { x: 2.4, z: 2.6 };
+          this.particles = []; this.noteTimer = 0; this.shake = 0; this.doorOpenT = 0;
+          this.bubble = { text: "", who: "boy", ttl: 0 };
+          this.weather = pick(WEATHERS); this.weatherTimer = rand(18, 34); this.drops = []; this._buildDrops();
+          this._resize();
+          window.addEventListener("resize", () => this._resize());
+        }
+        _resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.W = window.innerWidth; this.H = window.innerHeight;
+          this.canvas.width = this.W * dpr; this.canvas.height = this.H * dpr;
+          this.canvas.style.width = this.W + "px"; this.canvas.style.height = this.H + "px";
+          this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          this.s = Math.max(12, Math.min(this.W / 26, this.H / 16.5));
+          this.ox = this.W / 2; this.oy = this.H / 2 + this.s * 1.7;
+        }
+        project(x, y, z) { return [this.ox + (x - z) * this.s, this.oy + (x + z) * this.s * 0.5 - y * this.s]; }
+
+        _face(p, fill) {
+          const c = this.ctx;
+          c.beginPath(); c.moveTo(p[0][0], p[0][1]);
+          for (let i = 1; i < p.length; i++) c.lineTo(p[i][0], p[i][1]);
+          c.closePath(); c.fillStyle = fill; c.fill(); c.strokeStyle = fill; c.lineWidth = 1; c.stroke();
+        }
+        drawBox(b) {
+          const hx = b.sx / 2, hz = b.sz / 2, yb = b.y - b.sy / 2, yt = b.y + b.sy / 2;
+          const P = (X, Y, Z) => this.project(X, Y, Z);
+          this._face([P(b.x - hx, yb, b.z + hz), P(b.x - hx, yt, b.z + hz), P(b.x + hx, yt, b.z + hz), P(b.x + hx, yb, b.z + hz)], shade(b.color, 0.6));
+          this._face([P(b.x + hx, yb, b.z - hz), P(b.x + hx, yt, b.z - hz), P(b.x + hx, yt, b.z + hz), P(b.x + hx, yb, b.z + hz)], shade(b.color, 0.82));
+          this._face([P(b.x - hx, yt, b.z - hz), P(b.x + hx, yt, b.z - hz), P(b.x + hx, yt, b.z + hz), P(b.x - hx, yt, b.z + hz)], shade(b.color, 1));
+        }
+        _shadow(x, z, r) {
+          const c = this.ctx, p = this.project(x, 0.02, z);
+          c.beginPath(); c.ellipse(p[0], p[1], r * this.s, r * this.s * 0.5, 0, 0, Math.PI * 2);
+          c.fillStyle = "rgba(0,0,0,0.16)"; c.fill();
+        }
+
+        setActivity(key) { const p = ACTIVITIES[key].pos; this.boyTarget.x = p[0]; this.boyTarget.z = p[1]; this.glowKey = GLOWABLE[key] ? key : null; }
+        placeMom(t) { this.momT = t; const e = smoothstep(t); this.mom.x = this.momHidden.x + (this.momCheck.x - this.momHidden.x) * e; this.mom.z = this.momHidden.z + (this.momCheck.z - this.momHidden.z) * e; }
+        reset() {
+          this.boy = { x: 0, y: 0, z: 1.6 }; this.boyTarget = { x: 0, z: 1.6 };
+          this.mom = { x: this.momHidden.x, z: this.momHidden.z }; this.momT = 0; this.punish = false;
+          this.broom = { x: 2.4, z: 2.6 }; this.glowKey = null; this.noteTimer = 0; this.shake = 0; this.particles.length = 0;
+          this.doorOpenT = 0; this.bubble = { text: "", who: "boy", ttl: 0 };
+          this.weather = pick(WEATHERS); this.weatherTimer = rand(18, 34); this._buildDrops();
+        }
+        _buildDrops() {
+          this.drops = [];
+          const n = this.weather === "rain" ? 140 : this.weather === "snow" ? 90 : 0;
+          for (let i = 0; i < n; i++) this.drops.push({ x: Math.random(), y: Math.random(), sp: rand(0.5, 1) });
+        }
+        _weatherTick(dt) {
+          this.weatherTimer -= dt;
+          if (this.weatherTimer <= 0) { this.weather = pick(WEATHERS); this.weatherTimer = rand(18, 34); this._buildDrops(); }
+          const fall = this.weather === "rain" ? 1.4 : this.weather === "snow" ? 0.28 : 0;
+          if (fall) for (const d of this.drops) { d.y += d.sp * fall * dt; if (d.y > 1) { d.y -= 1; d.x = Math.random(); } }
+        }
+        say(text, who) { this.bubble = { text, who: who || "boy", ttl: 2.8 }; }
+        drawDoor(t) {
+          const W = 2.2, hz = 1.9, x0 = -6, c = this.ctx;
+          this._face([this.project(x0, 0, hz), this.project(x0, 4.4, hz), this.project(x0, 4.4, hz + W), this.project(x0, 0, hz + W)], "#241808");
+          const th = t * 1.05, fx = x0 + Math.sin(th) * W, fz = hz + Math.cos(th) * W;
+          this._face([this.project(x0, 0, hz), this.project(x0, 4.4, hz), this.project(fx, 4.4, fz), this.project(fx, 0, fz)], shade("#9c6b3e", 0.88 - t * 0.18));
+          const k = this.project(x0 + Math.sin(th) * W * 0.82, 2.1, hz + Math.cos(th) * W * 0.82);
+          c.fillStyle = "#ffd34d"; c.beginPath(); c.arc(k[0], k[1], 4, 0, Math.PI * 2); c.fill();
+        }
+        _drawWeather() {
+          if (this.weather !== "rain" && this.weather !== "snow") return;
+          const c = this.ctx;
+          if (this.weather === "rain") {
+            c.strokeStyle = "rgba(185,205,228,0.55)"; c.lineWidth = 1.5; c.beginPath();
+            for (const d of this.drops) { const x = d.x * this.W, y = d.y * this.H; c.moveTo(x, y); c.lineTo(x - 3, y + 13); }
+            c.stroke();
+          } else {
+            c.fillStyle = "rgba(255,255,255,0.9)";
+            for (const d of this.drops) { const x = d.x * this.W, y = d.y * this.H; c.beginPath(); c.arc(x, y, 2.3, 0, Math.PI * 2); c.fill(); }
+          }
+        }
+        _drawBubble() {
+          if (this.bubble.ttl <= 0 || !this.bubble.text) return;
+          const c = this.ctx, who = this.bubble.who === "mom" ? this.mom : this.boy;
+          const p = this.project(who.x, this.bubble.who === "mom" ? 3.4 : 3.7, who.z);
+          c.font = "bold 15px sans-serif"; c.textAlign = "center";
+          const w = c.measureText(this.bubble.text).width + 20, h = 26;
+          const x = Math.max(8, Math.min(this.W - w - 8, p[0] - w / 2)), y = p[1] - h, r = 8;
+          c.globalAlpha = Math.min(1, this.bubble.ttl / 0.5);
+          c.fillStyle = "#fff"; c.strokeStyle = "rgba(0,0,0,0.22)"; c.lineWidth = 1.5;
+          c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fill(); c.stroke();
+          c.beginPath(); c.moveTo(p[0] - 5, y + h - 1); c.lineTo(p[0] + 5, y + h - 1); c.lineTo(p[0], y + h + 7); c.closePath(); c.fillStyle = "#fff"; c.fill();
+          c.fillStyle = "#2b2b2b"; c.fillText(this.bubble.text, x + w / 2, y + 17);
+          c.globalAlpha = 1; c.textAlign = "left";
+        }
+
+        emojiBurst(x, y, z, chars, n, spread, up) {
+          for (let i = 0; i < n; i++) this.particles.push({ x: x + rand(-spread, spread), y: y + rand(-0.2, 0.3), z: z + rand(-spread, spread), vx: rand(-0.6, 0.6), vy: up, vz: rand(-0.6, 0.6), life: rand(0.7, 1.2), max: 1.2, type: "text", char: pick(chars), size: 26 });
+        }
+        puffDust(x, z) { for (let i = 0; i < 7; i++) this.particles.push({ x: x + rand(-0.2, 0.2), y: rand(0.2, 0.5), z: z + rand(-0.2, 0.2), vx: rand(-0.5, 0.5), vy: rand(0.8, 1.7), vz: rand(-0.5, 0.5), life: rand(0.4, 0.7), max: 0.7, type: "dust" }); }
+        burst(x, z) { for (let i = 0; i < 46; i++) this.particles.push({ x: x + rand(-1, 1), y: rand(1, 3), z: z + rand(-1, 1), vx: rand(-1.4, 1.4), vy: rand(1.5, 3.5), vz: rand(-1.4, 1.4), life: rand(0.9, 1.7), max: 1.7, type: "spark", color: pick(MESS_COLORS) }); }
+        scold() { this.shake = Math.max(this.shake, 7); this.emojiBurst(this.mom.x, 3.0, this.mom.z, ["💢", "😡"], 4, 0.3, rand(1, 1.6)); }
+        spank() { this.shake = Math.max(this.shake, 16); this.emojiBurst(this.boy.x, 1.6, this.boy.z, ["💥", "⭐", "💫"], 5, 0.4, rand(1.5, 2.4)); }
+
+        _glowColor(key, time) {
+          switch (key) {
+            case "comp": return "hsl(" + (Math.floor(time * 55) % 360) + ",75%,58%)";
+            case "tv": return ["#6573c9", "#d05a5a", "#5ac98a", "#d0c05a", "#b06ad8"][Math.floor(time * 8) % 5];
+            case "music": return "hsl(258,75%," + Math.round(52 + Math.sin(time * 9) * 16) + "%)";
+            case "draw": return "hsl(" + (Math.floor(time * 100) % 360) + ",78%,62%)";
+            default: return "#fff";
+          }
+        }
+
+        update(dt, state, time) {
+          if (state.isCleaning) {
+            const m = nearestAlive(state.mess, this.boy.x, this.boy.z);
+            if (m) { this.boyTarget.x = m.x; this.boyTarget.z = m.z + 0.55; } else { this.boyTarget.x = 0; this.boyTarget.z = 0.4; }
+          }
+          const k = Math.min(1, dt * 8);
+          this.boy.x += (this.boyTarget.x - this.boy.x) * k;
+          this.boy.z += (this.boyTarget.z - this.boy.z) * k;
+          const moving = Math.hypot(this.boyTarget.x - this.boy.x, this.boyTarget.z - this.boy.z) > 0.05;
+          this.boy.y = this.punish ? Math.abs(Math.sin(time * 22)) * 0.18 : moving ? Math.abs(Math.sin(time * 13)) * 0.13 : Math.sin(time * 3) * 0.03;
+
+          if (this.punish) { this.mom.x = this.boy.x - 1.15; this.mom.z = this.boy.z; this.momT = 1; }
+
+          if (state.isCleaning) { this.broom.x = this.boy.x + 0.5 + Math.sin(time * 12) * 0.25; this.broom.z = this.boy.z + 0.5; }
+          else { this.broom.x = 2.4; this.broom.z = 2.6; }
+
+          if (state.activity === "music") {
+            this.noteTimer += dt;
+            if (this.noteTimer > 0.33) { this.noteTimer = 0; this.particles.push({ x: -5.0, y: 1.3, z: -0.3, vx: rand(0, 0.4), vy: 1.2, vz: rand(-0.2, 0.2), life: 1.4, max: 1.4, type: "text", char: pick(["♪", "♫"]), size: 22, color: "#fff" }); }
+          }
+          const doorTarget = (this.momT > 0.02 || this.punish) ? 1 : 0;
+          this.doorOpenT += (doorTarget - this.doorOpenT) * Math.min(1, dt * 6);
+          if (this.bubble.ttl > 0) this.bubble.ttl -= dt;
+          this._weatherTick(dt);
+          if (this.shake > 0.2) this.shake *= 0.86; else this.shake = 0;
+          this._updateParticles(dt);
+          this._render(state, time);
+        }
+        _updateParticles(dt) {
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
+            p.vy -= (p.type === "spark" ? 4 : p.type === "text" ? 0.8 : 1.4) * dt;
+            p.life -= dt;
+            if (p.life <= 0 || p.y < -0.5) this.particles.splice(i, 1);
+          }
+        }
+
+        _sky(time) {
+          const c = this.ctx, w = this.weather;
+          const top = w === "rain" ? "#7e8a93" : w === "cloudy" ? "#9fb0bb" : w === "snow" ? "#cdd8de" : "#a9dcf0";
+          const bot = w === "rain" ? "#6b7680" : w === "cloudy" ? "#8a9aa6" : w === "snow" ? "#b3c0c8" : "#7fbfde";
+          const g = c.createLinearGradient(0, 0, 0, this.H); g.addColorStop(0, top); g.addColorStop(1, bot);
+          c.fillStyle = g; c.fillRect(0, 0, this.W, this.H);
+          if (w === "sunny") { c.fillStyle = "#ffe57a"; c.beginPath(); c.arc(this.W * 0.84, this.H * 0.16, 46, 0, Math.PI * 2); c.fill(); }
+          c.fillStyle = (w === "rain" || w === "cloudy") ? "rgba(232,232,232,0.95)" : "rgba(255,255,255,0.92)";
+          const cloud = (cx, cy, s) => { for (const o of [[0, 0, 1], [s * 0.7, s * 0.15, 0.8], [-s * 0.7, s * 0.18, 0.7], [s * 0.3, -s * 0.25, 0.7]]) { c.beginPath(); c.ellipse(cx + o[0], cy + o[1], s * o[2], s * o[2] * 0.62, 0, 0, Math.PI * 2); c.fill(); } };
+          const cnt = (w === "cloudy" || w === "rain") ? 4 : 2;
+          for (let i = 0; i < cnt; i++) cloud(((time * (5 + i * 2)) % (this.W + 280)) - 140 + i * this.W * 0.27, this.H * (0.12 + i * 0.07), 24 + (i % 2) * 12);
+        }
+
+        _drawParticles() {
+          const c = this.ctx;
+          for (const p of this.particles) {
+            const s = this.project(p.x, p.y, p.z), a = Math.max(0, p.life / p.max);
+            c.globalAlpha = a;
+            if (p.type === "text") { c.fillStyle = p.color || "#fff"; c.font = "bold " + (p.size || 20) + "px sans-serif"; c.textAlign = "center"; c.fillText(p.char, s[0], s[1]); }
+            else if (p.type === "spark") { c.fillStyle = p.color; c.fillRect(s[0] - 3, s[1] - 3, 6, 6); }
+            else { c.fillStyle = "#cdbfa8"; c.beginPath(); c.arc(s[0], s[1], 4 * a + 1, 0, Math.PI * 2); c.fill(); }
+          }
+          c.globalAlpha = 1; c.textAlign = "left";
+        }
+
+        _render(state, time) {
+          const c = this.ctx;
+          this._sky(time);
+          this._drawWeather();
+
+          c.save();
+          if (this.shake) c.translate(rand(-this.shake, this.shake), rand(-this.shake, this.shake));
+
+          this.drawBox(GRASS);
+          for (const b of BG_TREES) this.drawBox(b);
+
+          this.drawBox(FLOOR);
+          this.drawBox(WALL_BACK); this.drawBox(WINDOW_FRAME); this.drawBox(WINDOW_GLASS);
+          this.drawBox(WALL_LEFT); this.drawDoor(this.doorOpenT);
+
+          this._shadow(this.boy.x, this.boy.z, 0.5);
+          if (this.momT > 0.02) this._shadow(this.mom.x, this.mom.z, 0.62);
+
+          const boxes = [];
+          for (const s of STATIONS) {
+            const px = s.prop[0], pz = s.prop[1];
+            for (const bx of s.boxes) boxes.push(box(px + bx[0], bx[1], pz + bx[2], bx[3], bx[4], bx[5], bx[6]));
+            const g = s.glow, col = this.glowKey === s.key ? this._glowColor(s.key, time) : g[6];
+            boxes.push(box(px + g[0], g[1], pz + g[2], g[3], g[4], g[5], col));
+          }
+          for (const m of state.mess) {
+            const f = m.dead ? Math.max(0, 1 - m.t / CONFIG.mess.removeAnim) : 1;
+            if (f <= 0.02) continue;
+            const sz = m.size * f, yy = m.size / 2 + (1 - f) * 0.8;
+            boxes.push(box(m.x, yy, m.z, sz, sz, sz, m.color));
+          }
+          for (const b of broomBoxes(this.broom.x, this.broom.z)) boxes.push(b);
+          for (const b of characterBoxes(this.boy.x, this.boy.y, this.boy.z, BOY_TEMPLATE, BOY_PAL)) boxes.push(b);
+          if (this.momT > 0.02) for (const b of characterBoxes(this.mom.x, 0, this.mom.z, MOM_TEMPLATE, MOM_PAL)) boxes.push(b);
+          boxes.sort((a, b) => (a.x + a.y + a.z) - (b.x + b.y + b.z));
+          for (const b of boxes) this.drawBox(b);
+
+          for (const b of GARDEN) this.drawBox(b);
+          for (const b of FG_TREES) this.drawBox(b);
+
+          this._drawParticles();
+          this._interest(state);
+          this._activityEmoji(state, time);
+          this._drawBubble();
+
+          c.restore();
+        }
+
+        _interest(state) {
+          if (!state.isFun) return;
+          const c = this.ctx, p = this.project(this.boy.x, this.boy.y + 2.6, this.boy.z);
+          const w = 46, h = 7, x = p[0] - w / 2, y = p[1];
+          const v = state.funMult; // 1 -> fresh, 0.25 -> bored
+          c.fillStyle = "rgba(0,0,0,0.3)"; c.fillRect(x - 1, y - 1, w + 2, h + 2);
+          c.fillStyle = v > 0.6 ? "#76d275" : v > 0.4 ? "#ffd34d" : "#ff7a7a";
+          c.fillRect(x, y, w * ((v - 0.25) / 0.75), h);
+        }
+        _activityEmoji(state, time) {
+          const e = state.activity === "comp" && state.boredom > 0.7 ? "😪" : EMOJI[state.activity];
+          if (!e) return;
+          const c = this.ctx, p = this.project(this.boy.x, this.boy.y + 3.1 + Math.sin(time * 3) * 0.12, this.boy.z);
+          c.font = "28px sans-serif"; c.textAlign = "center"; c.fillText(e, p[0], p[1]); c.textAlign = "left";
+        }
+
+        pick(px, py) {
+          let best = null, bestDepth = -Infinity;
+          const test = (key, ax, az, ex, ey, ez, cy) => {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (let i = 0; i < 8; i++) {
+              const p = this.project(ax + (i & 1 ? ex : -ex), ey * (i & 2 ? 1 : -1) + cy, az + (i & 4 ? ez : -ez));
+              if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+              if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+            }
+            if (px >= minX && px <= maxX && py >= minY && py <= maxY) { const depth = ax + az + cy; if (depth > bestDepth) { bestDepth = depth; best = key; } }
+          };
+          for (const s of STATIONS) test(s.key, s.prop[0], s.prop[1], 1.1, 1.2, 1.1, 1.1);
+          test("clean", 2.4, 2.6, 0.7, 0.9, 0.7, 0.9); // broom rest spot (stable target)
+          return best;
+        }
+      }
+
+      /* ---------------- Hud ---------------- */
+      class Hud {
+        constructor() {
+          const $ = (id) => document.getElementById(id);
+          this.score = $("score"); this.best = $("best"); this.strikes = $("strikes"); this.mess = $("mess");
+          this.warning = $("warning"); this.warningFill = $("warning-fill"); this.status = $("status");
+          this.over = $("over"); this.finalScore = $("final-score"); this.finalBest = $("final-best");
+          this.won = $("won"); this.wonScore = $("won-score"); this.wonBest = $("won-best");
+        }
+        render(state) {
+          this.score.textContent = Math.floor(state.score);
+          this.best.textContent = state.best;
+          this.mess.innerHTML = "🧹 прибрати: <b>" + state.aliveMess + "</b>";
+          let html = "";
+          for (let i = 0; i < CONFIG.maxStrikes; i++) html += i < state.strikes ? '<span class="lost">💔</span>' : "<span>❤️</span>";
+          this.strikes.innerHTML = html;
+        }
+        showWarning(on) { this.warning.classList.toggle("hidden", !on); }
+        setWarningFill(t) { this.warningFill.style.transform = "scaleX(" + Math.max(0, t) + ")"; }
+        toast(text, kind) { this.status.textContent = text; this.status.className = "status " + kind; }
+        clearToast() { this.status.className = "status hidden"; this.status.textContent = ""; }
+        showOver(state) { this.finalScore.textContent = Math.floor(state.score); this.finalBest.textContent = state.best; this.over.classList.remove("hidden"); }
+        showWon(state) { this.wonScore.textContent = Math.floor(state.score); this.wonBest.textContent = state.best; this.won.classList.remove("hidden"); }
+        hideEnd() { this.over.classList.add("hidden"); this.won.classList.add("hidden"); }
+      }
+
+      /* ---------------- Input ---------------- */
+      class Input {
+        constructor(canvas, stage, onActivity, onClean, interactive, onMute) {
+          canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); SFX.ensure(); const a = stage.pick(e.clientX, e.clientY); if (!a) return; if (a === "clean") onClean(); else onActivity(a); });
+          canvas.addEventListener("pointermove", (e) => {
+            if (!interactive()) { canvas.style.cursor = "default"; return; }
+            canvas.style.cursor = stage.pick(e.clientX, e.clientY) ? "pointer" : "default";
+          });
+          window.addEventListener("keydown", (e) => {
+            SFX.ensure();
+            if (e.code === "KeyM") { onMute(); return; }
+            if (e.code === "Space") { e.preventDefault(); onClean(); return; }
+            const keys = { Digit1: "comp", Digit2: "tv", Digit3: "music", Digit4: "draw" };
+            if (keys[e.code]) onActivity(keys[e.code]);
+          });
+        }
+      }
+
+      /* ---------------- Game ---------------- */
+      class Game {
+        constructor() {
+          this.state = new GameState();
+          this.stage = new Stage(document.getElementById("scene"));
+          this.hud = new Hud();
+          this.input = new Input(this.stage.canvas, this.stage, (a) => this.chooseActivity(a), () => this.chooseClean(), () => this.state.acceptsInput, () => this.toggleSound());
+          document.getElementById("restart").addEventListener("click", () => this.restart());
+          document.getElementById("restart2").addEventListener("click", () => this.restart());
+          document.getElementById("sound").addEventListener("click", () => this.toggleSound());
+          document.getElementById("cleanbtn").addEventListener("click", () => { SFX.ensure(); this.chooseClean(); });
+          this.timer = 0; this.phaseDur = 0; this.verdict = null; this.spawnTimer = 0; this.sweepTimer = 0; this.spankTimer = 0; this.quipTimer = 8;
+          this.stage.setActivity("idle"); this.hud.render(this.state); this._scheduleNextCheck();
+        }
+        start() { this._lastT = performance.now(); requestAnimationFrame((t) => this._loop(t)); }
+
+        chooseActivity(key) { if (!this.state.acceptsInput) return; const sw = key !== this.state.activity; this.state.setActivity(key); this.stage.setActivity(key); SFX.play("click"); if (sw) this.ambientSay("goof", "boy"); }
+        chooseClean() { if (!this.state.acceptsInput) return; const sw = this.state.activity !== "clean"; this.state.setActivity("clean"); this.stage.setActivity("clean"); SFX.play("click"); if (sw) this.ambientSay("clean", "boy"); }
+        toggleSound() { SFX.muted = !SFX.muted; SFX.ensure(); document.getElementById("sound").textContent = SFX.muted ? "🔇" : "🔊"; }
+        ambientSay(cat, who) { if (this.stage.bubble.ttl <= 0) this.stage.say(pick(PHRASES[cat]), who); }
+        restart() {
+          this.state.reset(); this.stage.reset(); this.stage.setActivity("idle");
+          this.hud.hideEnd(); this.hud.clearToast(); this.hud.render(this.state);
+          this.spawnTimer = 0; this.sweepTimer = 0; this.verdict = null; this._scheduleNextCheck();
+        }
+
+        _scheduleNextCheck() {
+          const c = CONFIG.interval, span = Math.max(c.min, c.base - c.step * this.state.level);
+          let d = span * (0.7 + Math.random() * 1.1);
+          if (Math.random() < 0.1) d *= 0.5; // occasional surprise quick peek
+          this.phaseDur = Math.max(2600, d); this.timer = 0; this.state.phase = PHASE.PLAYING;
+        }
+        _startWarning() {
+          const w = CONFIG.warning, base = Math.max(w.min, w.base - w.step * this.state.level);
+          this.phaseDur = base * (1 - w.varies / 2 + Math.random() * w.varies);
+          this.timer = 0; this.state.phase = PHASE.WARNING; this.hud.showWarning(true); this.hud.setWarningFill(1); SFX.play("warn");
+        }
+        _resolveCheck() {
+          this.hud.showWarning(false); this.timer = 0; this.phaseDur = CONFIG.resultPause; this.state.phase = PHASE.RESULT;
+          if (this.state.isCleaning) { this.state.registerDodge(); this.hud.toast("Пронесло! 😅", "safe"); SFX.play("safe"); this.ambientSay("safe", "boy"); this.verdict = "safe"; }
+          else { const over = this.state.registerStrike(); this.hud.toast("Спіймав! 😡", "caught"); this.stage.scold(); SFX.play("caught"); this.stage.say(pick(PHRASES.scold), "mom"); this.verdict = over ? "over" : "caught"; }
+        }
+        _endResult() {
+          this.hud.clearToast();
+          if (this.verdict === "over") { this.timer = 0; this.phaseDur = CONFIG.punishDur; this.spankTimer = 0; this.stage.punish = true; this.state.phase = PHASE.PUNISH; }
+          else this._scheduleNextCheck();
+        }
+        _finishPunish() { this.stage.punish = false; SFX.play("lose"); this.stage.say(pick(PHRASES.lose), "mom"); this.state.saveBest(); this.state.phase = PHASE.OVER; this.hud.showOver(this.state); }
+        _win() {
+          if (this.state.phase === PHASE.WON || this.state.phase === PHASE.OVER) return;
+          this.hud.showWarning(false); this.hud.clearToast();
+          this.state.score += CONFIG.mess.winBonus; this.state.saveBest();
+          this.state.phase = PHASE.WON; this.stage.burst(0, 0.6); SFX.play("win"); this.stage.say(pick(PHRASES.win), "boy"); this.hud.showWon(this.state);
+        }
+
+        _activeTick(dt, dtMs) {
+          if (this.state.isFun) {
+            this.state.addFun(dt);
+            this.spawnTimer += dtMs;
+            if (this.spawnTimer >= CONFIG.mess.spawnEvery) { this.state.spawnMess(); this.spawnTimer = 0; }
+          }
+          if (this.state.isCleaning) {
+            const m = nearestAlive(this.state.mess, this.stage.boy.x, this.stage.boy.z);
+            if (m) {
+              const d = Math.hypot(m.x - this.stage.boy.x, m.z - this.stage.boy.z);
+              if (d < 1.35) {
+                this.sweepTimer += dtMs;
+                if (this.sweepTimer >= CONFIG.mess.sweepTime) { m.dead = true; this.stage.puffDust(m.x, m.z); SFX.play("pop"); this.sweepTimer = 0; }
+              } else this.sweepTimer = 0; // still walking over — don't carry the sweep charge
+            } else {
+              this.sweepTimer = 0;
+              if (this.state.mess.length === 0) this._win(); // win only once the last cube finished fading
+            }
+          } else this.sweepTimer = 0; // not cleaning — never carry charge into the next sweep
+        }
+        _decayMess(dtMs) {
+          const mm = this.state.mess;
+          for (let i = mm.length - 1; i >= 0; i--) if (mm[i].dead) { mm[i].t += dtMs; if (mm[i].t >= CONFIG.mess.removeAnim) mm.splice(i, 1); }
+        }
+
+        _loop(t) {
+          const dtMs = Math.min(100, t - this._lastT); this._lastT = t;
+          const dt = dtMs / 1000, time = t / 1000;
+          this._tick(dtMs, dt);
+          this.stage.placeMom(this._momProgress());
+          this.stage.update(dt, this.state, time);
+          this.hud.render(this.state);
+          requestAnimationFrame((nt) => this._loop(nt));
+        }
+        _tick(dtMs, dt) {
+          this._decayMess(dtMs);
+          this.state.tickBoredom(dt);
+          switch (this.state.phase) {
+            case PHASE.PLAYING:
+              this._activeTick(dt, dtMs); if (this.state.phase !== PHASE.PLAYING) break;
+              this.quipTimer -= dt;
+              if (this.quipTimer <= 0) { this.quipTimer = rand(7, 12); this.ambientSay(this.state.isFun ? "goof" : "idle", "boy"); }
+              this.timer += dtMs; if (this.timer >= this.phaseDur) this._startWarning();
+              break;
+            case PHASE.WARNING:
+              this._activeTick(dt, dtMs); if (this.state.phase !== PHASE.WARNING) break;
+              this.timer += dtMs; this.hud.setWarningFill(1 - this.timer / this.phaseDur);
+              if (this.timer >= this.phaseDur) this._resolveCheck();
+              break;
+            case PHASE.RESULT:
+              this.timer += dtMs; if (this.timer >= this.phaseDur) this._endResult();
+              break;
+            case PHASE.PUNISH:
+              this.timer += dtMs; this.spankTimer += dtMs;
+              if (this.spankTimer >= 430) { this.stage.spank(); SFX.play("spank"); this.spankTimer = 0; }
+              if (this.timer >= this.phaseDur) this._finishPunish();
+              break;
+          }
+        }
+        _momProgress() {
+          if (this.state.phase === PHASE.WARNING) return this.timer / this.phaseDur;
+          if (this.state.phase === PHASE.RESULT) return Math.max(0, 1 - this.timer / this.phaseDur);
+          return 0;
+        }
+      }
+
+      new Game().start();
+    })();
+  </script>
+</body>
+</html>
